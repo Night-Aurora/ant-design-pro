@@ -1,11 +1,13 @@
-/**
- * @see https://umijs.org/docs/max/access#access
- * */
+import { computeAccess } from '@/services/youpei/permissions';
+import type { AdminProfile, SessionMode } from '@/services/youpei/types';
+
 export default function access(
-  initialState: { currentUser?: API.CurrentUser } | undefined,
+  initialState:
+    | {
+        currentUser?: AdminProfile;
+        mode?: SessionMode;
+      }
+    | undefined,
 ) {
-  const { currentUser } = initialState ?? {};
-  return {
-    canAdmin: currentUser && currentUser.access === 'admin',
-  };
+  return computeAccess(initialState?.currentUser, initialState?.mode);
 }

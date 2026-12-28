@@ -1,415 +1,227 @@
 import {
-  AlipayCircleOutlined,
+  ApiOutlined,
+  ExperimentOutlined,
   LockOutlined,
-  MobileOutlined,
-  TaobaoCircleOutlined,
   UserOutlined,
-  WeiboCircleOutlined,
 } from '@ant-design/icons';
+import { history, useModel } from '@umijs/max';
 import {
-  LoginForm,
-  ProFormCaptcha,
-  ProFormCheckbox,
-  ProFormText,
-} from '@ant-design/pro-components';
+  Alert,
+  Button,
+  Card,
+  Divider,
+  Form,
+  Input,
+  message,
+  Space,
+  Typography,
+} from 'antd';
+import React, { useEffect, useState } from 'react';
+import { adminLogin, demoLogin } from '@/services/youpei/api';
+import { resetDemoStore } from '@/services/youpei/demoStore';
 import {
-  FormattedMessage,
-  Helmet,
-  SelectLang,
-  useIntl,
-  useModel,
-} from '@umijs/max';
-import { Alert, App, Button, Tabs } from 'antd';
-import { createStyles } from 'antd-style';
-import React, { startTransition, useState } from 'react';
-import { Footer } from '@/components';
-import { login } from '@/services/ant-design-pro/api';
-import { getFakeCaptcha } from '@/services/ant-design-pro/login';
-import Settings from '../../../../config/defaultSettings';
+  getDefaultApiBase,
+  getRedirectFromSearch,
+  saveApiBase,
+  saveSession,
+} from '@/services/youpei/session';
 
-/**
- * Validate redirect URL to prevent open redirect attacks.
- * Only allow same-origin relative paths starting with '/'.
- */
-const getSafeRedirectUrl = (redirect: string | null): string => {
-  if (!redirect?.startsWith('/')) return '/';
-
-  if (redirect.startsWith('//')) return '/';
-
-  try {
-    const parsed = new URL(redirect, window.location.origin);
-    if (parsed.origin !== window.location.origin) return '/';
-    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
-  } catch {
-    return '/';
-  }
-};
-
-const useStyles = createStyles(({ token }) => {
-  return {
-    action: {
-      marginLeft: '8px',
-      color: 'rgba(0, 0, 0, 0.2)',
-      fontSize: '24px',
-      verticalAlign: 'middle',
-      cursor: 'pointer',
-      transition: 'color 0.3s',
-      '&:hover': {
-        color: token.colorPrimaryActive,
-      },
-    },
-    lang: {
-      width: 42,
-      height: 42,
-      lineHeight: '42px',
-      position: 'fixed',
-      right: 16,
-      borderRadius: token.borderRadius,
-      ':hover': {
-        backgroundColor: token.colorBgTextHover,
-      },
-    },
-    container: {
-      display: 'flex',
-      flexDirection: 'column',
-      height: '100vh',
-      overflow: 'auto',
-      backgroundImage:
-        "url('https://mdn.alipayobjects.com/yuyan_qk0oxh/afts/img/V-_oS6r-i7wAAAAAAAAAAAAAFl94AQBr')",
-      backgroundSize: '100% 100%',
-    },
-  };
-});
-
-const ActionIcons = () => {
-  const { styles } = useStyles();
-
-  return (
-    <>
-      <AlipayCircleOutlined
-        key="AlipayCircleOutlined"
-        className={styles.action}
-      />
-      <TaobaoCircleOutlined
-        key="TaobaoCircleOutlined"
-        className={styles.action}
-      />
-      <WeiboCircleOutlined
-        key="WeiboCircleOutlined"
-        className={styles.action}
-      />
-    </>
-  );
-};
-
-const Lang = () => {
-  const { styles } = useStyles();
-
-  return (
-    <div className={styles.lang} data-lang>
-      {SelectLang && <SelectLang />}
-    </div>
-  );
-};
-
-const LoginMessage: React.FC<{
-  content: string;
-}> = ({ content }) => {
-  return (
-    <Alert
-      style={{
-        marginBottom: 24,
-      }}
-      title={content}
-      type="error"
-      showIcon
-    />
-  );
-};
-
-const Login: React.FC = () => {
-  const [userLoginState, setUserLoginState] = useState<API.LoginResult>({});
-  const [type, setType] = useState<string>('account');
+const LoginPage: React.FC = () => {
   const { initialState, setInitialState } = useModel('@@initialState');
-  const { styles } = useStyles();
-  const { message } = App.useApp();
-  const intl = useIntl();
+  const [form] = Form.useForm();
+  const [submitting, setSubmitting] = useState(false);
+  const [errorText, setErrorText] = useState<string>('');
 
-  const fetchUserInfo = async () => {
-    const userInfo = await initialState?.fetchUserInfo?.();
-    if (userInfo) {
-      startTransition(() => {
-        setInitialState((s) => ({
-          ...s,
-          currentUser: userInfo,
-        }));
-      });
+  const redirectTarget = getRedirectFromSearch(history.location.search);
+
+  useEffect(() => {
+    if (initialState?.currentUser) {
+      history.replace(redirectTarget || '/overview');
     }
+  }, [initialState?.currentUser, redirectTarget]);
+
+  const finishLogin = (
+    mode: 'api' | 'demo',
+    apiBase: string,
+    token: string,
+    admin: NonNullable<typeof initialState>['currentUser'],
+  ) => {
+    if (!admin) return;
+    saveSession({ mode, apiBase, token, admin });
+    setInitialState((prev) => ({
+      ...prev,
+      mode,
+      apiBase,
+      token,
+      currentUser: admin,
+    }));
+    history.replace(redirectTarget || '/overview');
   };
 
-  const handleSubmit = async (values: API.LoginParams) => {
+  const handleApiLogin = async (values: {
+    apiBase: string;
+    username: string;
+    password: string;
+  }) => {
+    setErrorText('');
+    const normalizedBase = values.apiBase.trim().replace(/\/+$/, '');
+    saveApiBase(normalizedBase);
+    setSubmitting(true);
     try {
-      // 登录
-      const msg = await login({ ...values, type });
-      if (msg.status === 'ok') {
-        const defaultLoginSuccessMessage = intl.formatMessage({
-          id: 'pages.login.success',
-          defaultMessage: '登录成功！',
-        });
-        message.success(defaultLoginSuccessMessage);
-        await fetchUserInfo();
-        const urlParams = new URL(window.location.href).searchParams;
-        const redirectUrl = getSafeRedirectUrl(urlParams.get('redirect'));
-        window.location.href = redirectUrl;
-        return;
-      }
-      // 如果失败去设置用户错误信息
-      setUserLoginState(msg);
-    } catch {
-      const defaultLoginFailureMessage = intl.formatMessage({
-        id: 'pages.login.failure',
-        defaultMessage: '登录失败，请重试！',
-      });
-      message.error(defaultLoginFailureMessage);
+      const { token, admin } = await adminLogin(
+        normalizedBase,
+        values.username.trim(),
+        values.password,
+      );
+      message.success(`欢迎回来，${admin.username}`);
+      finishLogin('api', normalizedBase, token, admin);
+    } catch (err: any) {
+      setErrorText(err?.message || '登录失败，请检查账号、密码及网关地址');
+    } finally {
+      setSubmitting(false);
     }
   };
-  const { status, type: loginType } = userLoginState;
+
+  const handleDemoLogin = () => {
+    resetDemoStore();
+    const { token, admin } = demoLogin();
+    message.info('已进入本地演示模式，刷新或重新进入将重置演示数据');
+    finishLogin('demo', '', token, admin);
+  };
 
   return (
-    <div className={styles.container}>
-      <Helmet>
-        <title>
-          {intl.formatMessage({
-            id: 'menu.login',
-            defaultMessage: '登录页',
-          })}
-          {Settings.title && ` - ${Settings.title}`}
-        </title>
-      </Helmet>
-      <Lang />
-      <div
+    <div
+      style={{
+        minHeight: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 24,
+        background:
+          'linear-gradient(135deg, #f0f5ff 0%, #f8fafc 50%, #eef2ff 100%)',
+      }}
+    >
+      <Card
         style={{
-          flex: '1',
-          padding: '32px 0',
+          width: '100%',
+          maxWidth: 440,
+          borderRadius: 16,
+          boxShadow: '0 12px 36px rgba(15, 23, 42, 0.08)',
         }}
+        styles={{ body: { padding: '36px 32px 28px' } }}
       >
-        <LoginForm
-          contentStyle={{
-            minWidth: 280,
-            maxWidth: '75vw',
-          }}
-          logo={<img alt="logo" src="/logo.svg" />}
-          title="Ant Design"
-          subTitle={intl.formatMessage({
-            id: 'pages.layouts.userLayout.title',
-          })}
-          initialValues={{
-            autoLogin: true,
-          }}
-          actions={[
-            <FormattedMessage
-              key="loginWith"
-              id="pages.login.loginWith"
-              defaultMessage="其他登录方式"
-            />,
-            <ActionIcons key="icons" />,
-          ]}
-          onFinish={async (values) => {
-            await handleSubmit(values as API.LoginParams);
-          }}
+        <Space
+          direction="vertical"
+          size={6}
+          style={{ width: '100%', textAlign: 'center', marginBottom: 24 }}
         >
-          <Tabs
-            activeKey={type}
-            onChange={setType}
-            centered
-            items={[
+          <img
+            src="./logo.svg"
+            alt="优配空调维修"
+            style={{ width: 44, height: 44, marginBottom: 4 }}
+          />
+          <Typography.Title level={3} style={{ margin: 0 }}>
+            优配空调维修运营后台
+          </Typography.Title>
+          <Typography.Text type="secondary">
+            单位空调报修、保养、派工与运营管理平台
+          </Typography.Text>
+        </Space>
+
+        {redirectTarget && (
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 16 }}
+            message="登录成功后将自动返回之前的页面"
+          />
+        )}
+
+        {errorText && (
+          <Alert
+            type="error"
+            showIcon
+            message={errorText}
+            style={{ marginBottom: 16 }}
+          />
+        )}
+
+        <Form
+          form={form}
+          layout="vertical"
+          size="large"
+          initialValues={{
+            apiBase: getDefaultApiBase(),
+          }}
+          onFinish={handleApiLogin}
+        >
+          <Form.Item
+            name="apiBase"
+            label="云开发 HTTP 网关地址"
+            rules={[
+              { required: true, message: '请输入云开发网关地址（含 /api）' },
               {
-                key: 'account',
-                label: intl.formatMessage({
-                  id: 'pages.login.accountLogin.tab',
-                  defaultMessage: '账户密码登录',
-                }),
-              },
-              {
-                key: 'mobile',
-                label: intl.formatMessage({
-                  id: 'pages.login.phoneLogin.tab',
-                  defaultMessage: '手机号登录',
-                }),
+                pattern: /^https?:\/\/.+/,
+                message: '请以 http:// 或 https:// 开头',
               },
             ]}
-          />
-
-          {status === 'error' && loginType === 'account' && (
-            <LoginMessage
-              content={intl.formatMessage({
-                id: 'pages.login.accountLogin.errorMessage',
-                defaultMessage: '账户或密码错误(admin/ant.design)',
-              })}
-            />
-          )}
-          {type === 'account' && (
-            <>
-              <ProFormText
-                name="username"
-                fieldProps={{
-                  size: 'large',
-                  prefix: <UserOutlined />,
-                }}
-                placeholder={intl.formatMessage({
-                  id: 'pages.login.username.placeholder',
-                  defaultMessage: '用户名: admin or user',
-                })}
-                rules={[
-                  {
-                    required: true,
-                    message: (
-                      <FormattedMessage
-                        id="pages.login.username.required"
-                        defaultMessage="请输入用户名!"
-                      />
-                    ),
-                  },
-                ]}
-              />
-              <ProFormText.Password
-                name="password"
-                fieldProps={{
-                  size: 'large',
-                  prefix: <LockOutlined />,
-                }}
-                placeholder={intl.formatMessage({
-                  id: 'pages.login.password.placeholder',
-                  defaultMessage: '密码: ant.design',
-                })}
-                rules={[
-                  {
-                    required: true,
-                    message: (
-                      <FormattedMessage
-                        id="pages.login.password.required"
-                        defaultMessage="请输入密码！"
-                      />
-                    ),
-                  },
-                ]}
-              />
-            </>
-          )}
-
-          {status === 'error' && loginType === 'mobile' && (
-            <LoginMessage content="验证码错误" />
-          )}
-          {type === 'mobile' && (
-            <>
-              <ProFormText
-                fieldProps={{
-                  size: 'large',
-                  prefix: <MobileOutlined />,
-                }}
-                name="mobile"
-                placeholder={intl.formatMessage({
-                  id: 'pages.login.phoneNumber.placeholder',
-                  defaultMessage: '手机号',
-                })}
-                rules={[
-                  {
-                    required: true,
-                    message: (
-                      <FormattedMessage
-                        id="pages.login.phoneNumber.required"
-                        defaultMessage="请输入手机号！"
-                      />
-                    ),
-                  },
-                  {
-                    pattern: /^1\d{10}$/,
-                    message: (
-                      <FormattedMessage
-                        id="pages.login.phoneNumber.invalid"
-                        defaultMessage="手机号格式错误！"
-                      />
-                    ),
-                  },
-                ]}
-              />
-              <ProFormCaptcha
-                fieldProps={{
-                  size: 'large',
-                  prefix: <LockOutlined />,
-                }}
-                captchaProps={{
-                  size: 'large',
-                }}
-                placeholder={intl.formatMessage({
-                  id: 'pages.login.captcha.placeholder',
-                  defaultMessage: '请输入验证码',
-                })}
-                captchaTextRender={(timing, count) => {
-                  if (timing) {
-                    return `${count} ${intl.formatMessage({
-                      id: 'pages.getCaptchaSecondText',
-                      defaultMessage: '获取验证码',
-                    })}`;
-                  }
-                  return intl.formatMessage({
-                    id: 'pages.login.phoneLogin.getVerificationCode',
-                    defaultMessage: '获取验证码',
-                  });
-                }}
-                name="captcha"
-                rules={[
-                  {
-                    required: true,
-                    message: (
-                      <FormattedMessage
-                        id="pages.login.captcha.required"
-                        defaultMessage="请输入验证码！"
-                      />
-                    ),
-                  },
-                ]}
-                onGetCaptcha={async (phone) => {
-                  const result = await getFakeCaptcha({
-                    phone,
-                  });
-                  if (!result) {
-                    return;
-                  }
-                  message.success('获取验证码成功！验证码为：1234');
-                }}
-              />
-            </>
-          )}
-          <div
-            style={{
-              marginBottom: 24,
-            }}
+            extra="示例：https://<环境域名>/api（登录成功后会自动记住）"
           >
-            <ProFormCheckbox noStyle name="autoLogin">
-              <FormattedMessage
-                id="pages.login.rememberMe"
-                defaultMessage="自动登录"
-              />
-            </ProFormCheckbox>
-            <Button
-              type="link"
-              style={{
-                float: 'right',
-                padding: 0,
-              }}
-            >
-              <FormattedMessage
-                id="pages.login.forgotPassword"
-                defaultMessage="忘记密码"
-              />
+            <Input
+              prefix={<ApiOutlined />}
+              placeholder="https://your-env.service.tcloudbase.com/api"
+              allowClear
+            />
+          </Form.Item>
+
+          <Form.Item
+            name="username"
+            label="管理员账号"
+            rules={[{ required: true, message: '请输入管理员账号' }]}
+          >
+            <Input
+              prefix={<UserOutlined />}
+              placeholder="请输入启用的后台账号"
+              autoComplete="username"
+            />
+          </Form.Item>
+
+          <Form.Item
+            name="password"
+            label="登录密码"
+            rules={[{ required: true, message: '请输入登录密码' }]}
+          >
+            <Input.Password
+              prefix={<LockOutlined />}
+              placeholder="请输入密码"
+              autoComplete="current-password"
+            />
+          </Form.Item>
+
+          <Form.Item style={{ marginBottom: 12 }}>
+            <Button type="primary" htmlType="submit" block loading={submitting}>
+              登录正式后台
             </Button>
-          </div>
-        </LoginForm>
-      </div>
-      <Footer />
+          </Form.Item>
+        </Form>
+
+        <Divider plain style={{ margin: '16px 0' }}>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            无网关环境可先预览
+          </Typography.Text>
+        </Divider>
+
+        <Button
+          block
+          size="large"
+          icon={<ExperimentOutlined />}
+          onClick={handleDemoLogin}
+        >
+          进入本地演示模式（样例数据）
+        </Button>
+      </Card>
     </div>
   );
 };
 
-export default Login;
+export default LoginPage;

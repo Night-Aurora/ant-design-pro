@@ -1,64 +1,49 @@
 import { describe, expect, it } from 'vitest';
 import access from './access';
 
-describe('access', () => {
-  it('should return canAdmin true when user has admin access', () => {
-    const initialState = {
+describe('youpei access', () => {
+  it('grants full access to super_admin', () => {
+    const result = access({
+      mode: 'api',
       currentUser: {
-        userid: '1',
-        name: 'Admin User',
-        avatar: 'https://example.com/avatar.png',
-        access: 'admin',
+        _id: 'admin-1',
+        username: 'root',
+        role: 'super_admin',
+        permissions: [],
       },
-    };
-
-    const result = access(initialState);
-
-    expect(result.canAdmin).toBe(true);
+    });
+    expect(result.canLogin).toBe(true);
+    expect(result.canSuperAdmin).toBe(true);
+    expect(result.canOrders).toBe(true);
+    expect(result.canCreateOrder).toBe(true);
+    expect(result.canAssignOrder).toBe(true);
+    expect(result.canInventory).toBe(true);
+    expect(result.canBilling).toBe(true);
   });
 
-  it('should return canAdmin false when user has non-admin access', () => {
-    const initialState = {
+  it('computes combined permissions for ops admin accurately', () => {
+    const result = access({
+      mode: 'api',
       currentUser: {
-        userid: '2',
-        name: 'Regular User',
-        avatar: 'https://example.com/avatar.png',
-        access: 'user',
+        _id: 'op-1',
+        username: 'dispatch',
+        role: 'ops',
+        permissions: ['order:manage', 'worker:audit'],
       },
-    };
-
-    const result = access(initialState);
-
-    expect(result.canAdmin).toBe(false);
+    });
+    expect(result.canSuperAdmin).toBe(false);
+    expect(result.canOrders).toBe(true);
+    expect(result.canWorkers).toBe(true);
+    expect(result.canAssignOrder).toBe(true);
+    expect(result.canCreateOrder).toBe(false);
+    expect(result.canClients).toBe(false);
+    expect(result.canCatalog).toBe(false);
   });
 
-  it('should return canAdmin false when user access is undefined', () => {
-    const initialState = {
-      currentUser: {
-        userid: '3',
-        name: 'Guest User',
-        avatar: 'https://example.com/avatar.png',
-      },
-    };
-
-    const result = access(initialState);
-
-    expect(result.canAdmin).toBe(false);
-  });
-
-  it('should return canAdmin false when currentUser is undefined', () => {
-    const initialState = {
-      currentUser: undefined,
-    };
-
-    const result = access(initialState);
-
-    expect(result.canAdmin).toBeFalsy();
-  });
-
-  it('should return canAdmin false when initialState is undefined', () => {
+  it('denies all permissions when not logged in', () => {
     const result = access(undefined);
-
-    expect(result.canAdmin).toBeFalsy();
+    expect(result.canLogin).toBe(false);
+    expect(result.canOrders).toBe(false);
+    expect(result.canSuperAdmin).toBe(false);
   });
 });
