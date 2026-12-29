@@ -86,6 +86,12 @@ export default [
     ],
   },
   {
+    path: '/account',
+    name: '个人中心',
+    hideInMenu: true,
+    component: './youpei/account',
+  },
+  {
     path: '/',
     redirect: '/overview',
   },

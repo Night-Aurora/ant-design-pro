@@ -1,3 +1,4 @@
+import { UserOutlined } from '@ant-design/icons';
 import type { Settings as LayoutSettings } from '@ant-design/pro-components';
 import type { RunTimeLayoutConfig } from '@umijs/max';
 import { history, Link } from '@umijs/max';
@@ -6,7 +7,11 @@ import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import React, { useEffect } from 'react';
 import { ErrorBoundary, OfflineBanner } from '@/components';
-import { YoupeiHeaderActions } from '@/components/YoupeiHeaderActions';
+import {
+  ModeTagAction,
+  TodosBellAction,
+  YoupeiAvatarDropdown,
+} from '@/components/YoupeiHeaderActions';
 import { verifyStoredSession } from '@/services/youpei/api';
 import { isAuthError, onAuthExpired } from '@/services/youpei/client';
 import {
@@ -52,7 +57,6 @@ export async function getInitialState(): Promise<AppInitialState> {
     };
   }
 
-  // Real API mode: validate persisted token on page refresh so expired tokens immediately redirect
   try {
     await verifyStoredSession(saved.apiBase, saved.token);
     return {
@@ -72,7 +76,6 @@ export async function getInitialState(): Promise<AppInitialState> {
         settings: defaultSettings as Partial<LayoutSettings>,
       };
     }
-    // Temporary network issue: preserve cached session so user can retry without losing context
     return {
       settings: defaultSettings as Partial<LayoutSettings>,
       currentUser: saved.admin,
@@ -101,7 +104,18 @@ export const layout: RunTimeLayoutConfig = ({
       }
       return dom;
     },
-    rightContentRender: () => <YoupeiHeaderActions />,
+    actionsRender: () => [
+      <ModeTagAction key="mode" />,
+      <TodosBellAction key="todos" />,
+    ],
+    avatarProps: {
+      icon: <UserOutlined />,
+      style: { backgroundColor: '#2563eb' },
+      title: initialState?.currentUser?.username || '管理员',
+      render: (_, avatarChildren) => (
+        <YoupeiAvatarDropdown>{avatarChildren}</YoupeiAvatarDropdown>
+      ),
+    },
     footerRender: () => (
       <div style={{ textAlign: 'center', padding: '12px 0' }}>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>

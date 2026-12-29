@@ -3,12 +3,12 @@ import {
   CloudServerOutlined,
   ExperimentOutlined,
   LogoutOutlined,
+  SafetyCertificateOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import { history, useAccess, useModel } from '@umijs/max';
 import type { MenuProps } from 'antd';
 import {
-  Avatar,
   Badge,
   Button,
   Drawer,
@@ -28,8 +28,31 @@ import { formatBeijingDateTime } from '@/services/youpei/overview';
 import { clearSession } from '@/services/youpei/session';
 import type { TodoItem } from '@/services/youpei/types';
 
-export const YoupeiHeaderActions: React.FC = () => {
-  const { initialState, setInitialState } = useModel('@@initialState');
+export const ModeTagAction: React.FC = () => {
+  const { initialState } = useModel('@@initialState');
+  const mode = initialState?.mode;
+
+  if (mode === 'demo') {
+    return (
+      <Tooltip title="当前为本地演示模式，刷新页面将重置演示数据，不会写入云端">
+        <Tag icon={<ExperimentOutlined />} color="blue" style={{ margin: 0 }}>
+          演示模式
+        </Tag>
+      </Tooltip>
+    );
+  }
+
+  return (
+    <Tooltip title={`已连接云开发网关：${initialState?.apiBase || ''}`}>
+      <Tag icon={<CloudServerOutlined />} color="green" style={{ margin: 0 }}>
+        正式网关
+      </Tag>
+    </Tooltip>
+  );
+};
+
+export const TodosBellAction: React.FC = () => {
+  const { initialState } = useModel('@@initialState');
   const access = useAccess();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [loadingTodos, setLoadingTodos] = useState(false);
@@ -37,7 +60,6 @@ export const YoupeiHeaderActions: React.FC = () => {
   const [todoCount, setTodoCount] = useState<number>(0);
 
   const currentUser = initialState?.currentUser;
-  const mode = initialState?.mode;
 
   const refreshTodoCount = useCallback(async () => {
     if (!currentUser) return;
@@ -69,98 +91,20 @@ export const YoupeiHeaderActions: React.FC = () => {
     }
   };
 
-  const handleLogout = () => {
-    clearSession();
-    setInitialState((prev) => ({
-      ...prev,
-      currentUser: undefined,
-      token: undefined,
-      mode: undefined,
-    }));
-    history.replace('/user/login');
-  };
-
-  const menuItems: MenuProps['items'] = [
-    {
-      key: 'role',
-      disabled: true,
-      label: (
-        <Space direction="vertical" size={0}>
-          <Typography.Text strong>{currentUser?.username}</Typography.Text>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {currentUser?.role === 'super_admin' ? '超级管理员' : '运营管理员'}
-          </Typography.Text>
-        </Space>
-      ),
-    },
-    { type: 'divider' },
-    {
-      key: 'logout',
-      icon: <LogoutOutlined />,
-      label: '退出登录',
-      danger: true,
-    },
-  ];
-
   return (
     <>
-      <Space size={12} align="center">
-        {mode === 'demo' ? (
-          <Tooltip title="当前为本地演示模式，刷新页面将重置演示数据，不会写入云端">
-            <Tag
-              icon={<ExperimentOutlined />}
-              color="blue"
-              style={{ margin: 0 }}
-            >
-              演示模式
-            </Tag>
-          </Tooltip>
-        ) : (
-          <Tooltip title={`已连接云开发网关：${initialState?.apiBase || ''}`}>
-            <Tag
-              icon={<CloudServerOutlined />}
-              color="green"
-              style={{ margin: 0 }}
-            >
-              正式网关
-            </Tag>
-          </Tooltip>
-        )}
-
-        <Tooltip title="待处理事项">
-          <Button
-            type="text"
-            aria-label="待处理事项"
-            onClick={openTodos}
-            icon={
-              <Badge count={todoCount} size="small" overflowCount={99}>
-                <BellOutlined style={{ fontSize: 16 }} />
-              </Badge>
-            }
-          />
-        </Tooltip>
-
-        <Dropdown
-          menu={{
-            items: menuItems,
-            onClick: ({ key }) => {
-              if (key === 'logout') handleLogout();
-            },
-          }}
-          placement="bottomRight"
-        >
-          <Space style={{ cursor: 'pointer', paddingInline: 4 }}>
-            <Avatar
-              size="small"
-              icon={<UserOutlined />}
-              style={{ backgroundColor: '#2563eb' }}
-            />
-            <span style={{ fontSize: 14 }}>
-              {currentUser?.username || '管理员'}
-            </span>
-          </Space>
-        </Dropdown>
-      </Space>
+      <Tooltip title="待处理事项">
+        <Button
+          type="text"
+          aria-label="待处理事项"
+          onClick={openTodos}
+          icon={
+            <Badge count={todoCount} size="small" overflowCount={99}>
+              <BellOutlined style={{ fontSize: 16 }} />
+            </Badge>
+          }
+        />
+      </Tooltip>
 
       <Drawer
         title="待处理事项"
@@ -220,5 +164,86 @@ export const YoupeiHeaderActions: React.FC = () => {
         </Spin>
       </Drawer>
     </>
+  );
+};
+
+export const YoupeiAvatarDropdown: React.FC<{ children?: React.ReactNode }> = ({
+  children,
+}) => {
+  const { initialState, setInitialState } = useModel('@@initialState');
+  const currentUser = initialState?.currentUser;
+
+  const handleLogout = () => {
+    clearSession();
+    setInitialState((prev) => ({
+      ...prev,
+      currentUser: undefined,
+      token: undefined,
+      mode: undefined,
+    }));
+    history.replace('/user/login');
+  };
+
+  const menuItems: MenuProps['items'] = [
+    {
+      key: 'header',
+      disabled: true,
+      label: (
+        <Space direction="vertical" size={0}>
+          <Typography.Text strong>
+            {currentUser?.username || '管理员'}
+          </Typography.Text>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {currentUser?.role === 'super_admin' ? '超级管理员' : '运营管理员'}
+          </Typography.Text>
+        </Space>
+      ),
+    },
+    { type: 'divider' },
+    {
+      key: 'account',
+      icon: <UserOutlined />,
+      label: '个人中心 / 账户管理',
+    },
+    ...(currentUser?.role === 'super_admin'
+      ? [
+          {
+            key: 'operators',
+            icon: <SafetyCertificateOutlined />,
+            label: '运营管理员与权限',
+          },
+        ]
+      : []),
+    { type: 'divider' },
+    {
+      key: 'logout',
+      icon: <LogoutOutlined />,
+      label: '退出登录',
+      danger: true,
+    },
+  ];
+
+  return (
+    <Dropdown
+      placement="bottomRight"
+      menu={{
+        items: menuItems,
+        onClick: ({ key }) => {
+          if (key === 'logout') {
+            handleLogout();
+            return;
+          }
+          if (key === 'account') {
+            history.push('/account');
+            return;
+          }
+          if (key === 'operators') {
+            history.push('/system/operators');
+          }
+        },
+      }}
+    >
+      {children}
+    </Dropdown>
   );
 };
